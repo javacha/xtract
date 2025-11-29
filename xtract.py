@@ -1,110 +1,95 @@
 #!/usr/bin/env python3
 import sys
-import re
 import json
+import argparse
+import re
 
+VERSION = "2.1"
 
+# -------------------------------
+# Parseador de una línea
+# -------------------------------
 def parse_line(line):
-    """
-    Parsea una sola línea de log y devuelve un dict con key=value.
-    """
-    results = {}
     regex = re.compile(r'(\w+)=(?:"([^"]*)"|([^,\s]+))')
+    results = {}
     for key, v1, v2 in regex.findall(line):
-        value = v1 if v1 else v2
-        results[key] = value
+        results[key] = v1 if v1 else v2
     return results
 
 
-def print_table(fields, parsed_lines):
-    """
-    Imprime salida en formato tabla alineada con espacios.
-    """
-    table = [fields]
+# -------------------------------
+# Procesar stream (archivo o STDIN)
+# -------------------------------
+def process_stream(stream, fields, json_output=False):
+    for line in stream:
+        parsed = parse_line(line)
+        data = {f: parsed.get(f, "") for f in fields}
 
-    for parsed in parsed_lines:
-        row = [parsed.get(f, "") for f in fields]
-        table.append(row)
-
-    col_widths = [
-        max(len(str(row[i])) for row in table)
-        for i in range(len(fields))
-    ]
-
-    for row in table:
-        print("   ".join(str(row[i]).ljust(col_widths[i]) for i in range(len(fields))))
+        if json_output:
+            print(json.dumps(data, ensure_ascii=False), flush=True)
+        else:
+            # salida tipo columnas
+            row = "\t".join(data[f] for f in fields)
+            print(row, flush=True)
 
 
-def print_json(fields, parsed_lines):
-    """
-    Imprime salida JSON.
-    """
-    output = []
-    for parsed in parsed_lines:
-        output.append({f: parsed.get(f, "") for f in fields})
-    print(json.dumps(output, indent=2))
-
-
-def load_lines_from_input(filename):
-    """
-    Si filename es None → leer STDIN.
-    Si filename existe → leer archivo.
-    """
-    if filename is None:
-        # Leer STDIN completo
-        return sys.stdin.read().splitlines()
-    else:
-        with open(filename, "r", encoding="utf-8") as f:
-            return f.read().splitlines()
-
-
+# -------------------------------
+# Main
+# -------------------------------
 def main():
-    if len(sys.argv) < 2:
-        print("Uso:")
-        print("  parse_buffer.py archivo.log campo1 campo2 ...")
-        print("  parse_buffer.py --json archivo.log campo1 campo2 ...")
-        print("  cat archivo.log | parse_buffer.py campo1 campo2 ...")
-        print("  cat archivo.log | parse_buffer.py --json campo1 campo2 ...")
+    parser = argparse.ArgumentParser(
+        description=(
+            "Parsea logs en formato clave=valor y extrae campos específicos.\n"
+            "Funciona con archivo o STDIN (compatible con 'tail -f')."
+        ),
+        formatter_class=argparse.RawTextHelpFormatter
+    )
+
+    parser.add_argument(
+        "-f", "--file",
+        help="Archivo a procesar. Si se omite, lee desde STDIN."
+    )
+
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Salida en formato JSON por línea."
+    )
+
+    parser.add_argument(
+        "-v", "--version",
+        action="store_true",
+        help="Muestra la versión del programa."
+    )
+
+    parser.add_argument(
+        "fields",
+        nargs="*",
+        help="Campos a extraer del log."
+    )
+
+    args = parser.parse_args()
+
+    if args.version:
+        print(f"logparser.py versión {VERSION}")
+        sys.exit(0)
+
+    if not args.fields:
+        print("Error: Debe informar al menos un campo.\n")
+        parser.print_help()
         sys.exit(1)
 
-    use_json = False
-    filename = None
-
-    args = sys.argv[1:]
-
-    # Detectar --json
-    if args[0] == "--json":
-        use_json = True
-        args = args[1:]
-
-    # ¿Primer argumento es un archivo?
-    if len(args) > 1 and not args[0].startswith("-"):
+    # Archivo o STDIN
+    if args.file:
         try:
-            open(args[0]).close()
-            filename = args[0]
-            fields = args[1:]
-        except:
-            filename = None
-            fields = args
+            with open(args.file, "r", encoding="utf-8") as f:
+                process_stream(f, args.fields, json_output=args.json)
+        except Exception as e:
+            print(f"Error abriendo archivo: {e}", file=sys.stderr)
+            sys.exit(1)
     else:
-        filename = None
-        fields = args
-
-    # Cargar líneas (archivo o stdin)
-    try:
-        lines = load_lines_from_input(filename)
-    except Exception as e:
-        print(f"Error al leer entrada: {e}")
-        sys.exit(1)
-
-    parsed_lines = [parse_line(line) for line in lines]
-
-    if use_json:
-        print_json(fields, parsed_lines)
-    else:
-        print_table(fields, parsed_lines)
+        process_stream(sys.stdin, args.fields, json_output=args.json)
 
 
 if __name__ == "__main__":
     main()
-
