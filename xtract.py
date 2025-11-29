@@ -71,11 +71,11 @@ def main():
     args = parser.parse_args()
 
     if args.version:
-        print(f"logparser.py versión {VERSION}")
+        print(f"xtract.py versión {VERSION}")
         sys.exit(0)
 
     if not args.fields:
-        print("Error: Debe informar al menos un campo.\n")
+        print("\nError: Debe informar al menos un campo.\n")
         parser.print_help()
         sys.exit(1)
 
